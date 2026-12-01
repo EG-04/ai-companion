@@ -34,6 +34,7 @@ export function createOllamaProvider({ url = 'http://localhost:11434', model = '
     /** Quick check used at startup so the console can tell you if Ollama isn't running. */
     async check() {
       const res = await fetch(`${url}/api/tags`, { signal: AbortSignal.timeout(3000) });
+      if (!res.ok) return `Something answered at ${url}, but it doesn't look like Ollama (status ${res.status}).`;
       const { models = [] } = await res.json();
       const names = models.map((m) => m.name);
       if (!names.some((n) => n === model || n === `${model}:latest`)) {

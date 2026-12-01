@@ -11,12 +11,12 @@ import { Memory } from './memory.js';
 import { Companion } from './companion.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const config = JSON.parse(fs.readFileSync(path.join(root, 'config.json'), 'utf8'));
+const config = readConfig(path.join(root, 'config.json'));
 if (process.argv.includes('--offline')) config.provider = 'offline'; // npm run offline
 const port = Number(process.env.PORT) || config.port || 3000;
 
 const provider = createProvider(config);
-const memory = new Memory(path.resolve(root, config.memoryFile), config.recentMessagesToRemember);
+const memory = new Memory(path.resolve(root, config.memoryFile || 'data/memory.json'), config.recentMessagesToRemember || 20);
 const wren = new Companion({ provider, memory, skill: config.wrenSkill });
 
 const app = express();
@@ -47,7 +47,16 @@ app.post('/api/new-game', handle(() => wren.newGame()));
 app.post('/api/gift', handle(() => wren.giveGift()));
 app.post('/api/forget', handle(async () => wren.forget()));
 
-app.listen(port, async () => {
+app.listen(port, async (err) => {
+  if (err) {
+    // Express 5 hands startup errors to this function instead of crashing.
+    if (err.code === 'EADDRINUSE') {
+      console.error(`\n  ! Port ${port} is already in use. Is Wren already running in another window?\n    Close that window, or change "port" in config.json (for example to 3001).\n`);
+    } else {
+      console.error(`\n  ! Could not start the server: ${err.message}\n`);
+    }
+    process.exit(1);
+  }
   console.log(`\n  Wren is awake at  http://localhost:${port}\n  AI: ${provider.name}\n`);
   if (config.provider === 'offline') return console.log('  Offline mode: no AI, Wren uses her backup lines.\n');
   try {
@@ -58,3 +67,14 @@ app.listen(port, async () => {
     console.log('  ! Could not reach the AI. Is Ollama running? (Open the Ollama app, or run "ollama serve".)\n    Wren will use her backup lines until it is.\n');
   }
 });
+
+/** Read config.json, with a plain message if it's missing or has a typo (an easy mistake when editing it). */
+function readConfig(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (err) {
+    console.error(`\n  ! Could not read config.json: ${err.message}`);
+    console.error('    Check for a missing comma or quote near where you last edited it.\n');
+    process.exit(1);
+  }
+}

@@ -77,22 +77,23 @@ export function winningCells(board, mark) {
   });
 }
 
-// Perfect play (minimax). Used as a backup when the AI gives a bad move.
-function minimax(board, turn) {
+// Perfect play (minimax). A quicker win scores higher (and a slower loss scores less badly),
+// so Wren takes a win the moment she has one instead of dragging the game out.
+function minimax(board, turn, depth = 0) {
   const r = getResult(board);
-  if (r) return { score: r.winner === WREN ? 1 : r.winner === PLAYER ? -1 : 0 };
+  if (r) return { score: r.winner === WREN ? 10 - depth : r.winner === PLAYER ? depth - 10 : 0 };
   let best = null;
   for (const i of emptyCells(board)) {
     const next = [...board];
     next[i] = turn;
-    const { score } = minimax(next, turn === WREN ? PLAYER : WREN);
+    const { score } = minimax(next, turn === WREN ? PLAYER : WREN, depth + 1);
     if (!best || (turn === WREN ? score > best.score : score < best.score)) best = { score, cell: i };
   }
   return best;
 }
 
 /**
- * Wren's backup move. `skill` 0..1 is the chance she plays perfectly;
+ * Wren's move (the code always picks it, never the AI). `skill` 0..1 is the chance she plays perfectly;
  * otherwise she still takes a win or blocks a loss, but may pick a random cell.
  * (A Wren who never loses is no fun.)
  */

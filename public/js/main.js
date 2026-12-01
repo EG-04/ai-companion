@@ -69,6 +69,8 @@ async function act(path, body) {
   try {
     show(await call(path, body));
   } catch (err) {
+    // Put the board back the way the server has it (the X we drew early may not have counted).
+    if (state) view.drawBoard(state.game.board, state.game.result);
     view.say("...huh? my head's all fuzzy. (" + err.message + ')', 'sad');
     setBusy(false);
   }
