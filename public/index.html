@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wren's sketchbook</title>
+<link rel="stylesheet" href="style.css">
+<!-- This page is the 2D look only. Game rules live in /shared, Wren's brain lives in /server. -->
+</head>
+<body>
+<div class="wrap">
+<header><h1>Wren's sketchbook</h1><p>Play tic-tac-toe with Wren, and talk to her while you play.</p></header>
+
+<div class="stage" id="stage">
+<svg viewBox="0 0 800 560" role="img" aria-label="Wren stands in a pencil-sketched park behind a tic-tac-toe board drawn on the ground">
+<defs>
+ <filter id="w" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+ <pattern id="h" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(40)" class="hatch"><line x1="0" y1="0" x2="0" y2="7"/></pattern>
+ <path id="tuft" d="M0 0 l4 -10 M5 0 l1 -13 M9 0 l5 -9" class="ink" style="stroke-width:1.6"/>
+</defs>
+<g filter="url(#w)">
+ <path class="ink" d="M-10 238 Q180 226 400 234 T810 230"/>
+ <use href="#tuft" x="60" y="300"/><use href="#tuft" x="250" y="262"/><use href="#tuft" x="560" y="276"/><use href="#tuft" x="720" y="330"/><use href="#tuft" x="140" y="470"/><use href="#tuft" x="690" y="500"/><use href="#tuft" x="510" y="250"/>
+ <!-- bench -->
+ <g class="ink"><path d="M40 268 L170 262 M44 282 L172 276 M38 252 L168 246 M40 226 L166 220 M52 222 L50 300 M160 218 L162 292 M70 282 L66 320 M150 278 L154 314"/></g>
+ <path d="M60 322 Q110 316 160 316 L150 330 Q100 334 58 332Z" fill="url(#h)"/>
+ <!-- rocks -->
+ <path class="ink" d="M200 300 Q210 278 240 280 Q268 284 270 304 Q240 314 200 300Z" fill="url(#h)"/>
+ <path class="ink" d="M620 470 Q630 440 672 442 Q710 448 708 476 Q668 490 620 470Z" fill="url(#h)"/>
+ <!-- easel with doodle -->
+ <g class="ink"><path d="M640 330 L672 190 L704 330 M672 190 L676 340"/><rect x="630" y="200" width="88" height="74" style="fill:var(--card)"/><path d="M652 236 a10 10 0 1 1 1 0 M658 236 a5 5 0 1 0 -1 0 M690 222 l0 26 M690 230 l-8 8 M690 230 l8 8 M690 248 l-6 14 M690 248 l6 14 M686 216 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0" style="stroke-width:1.6"/></g>
+ <!-- paper plane -->
+ <path class="ink" d="M90 410 L136 396 L104 422 Z M104 422 L110 406" style="stroke-width:1.8"/>
+</g>
+
+<!-- Wren -->
+<g id="wren">
+ <ellipse cx="400" cy="334" rx="66" ry="11" fill="url(#h)"/>
+ <g filter="url(#w)">
+  <rect x="372" y="312" width="22" height="22" rx="7" fill="#3f6b45" class="ink"/>
+  <rect x="406" y="312" width="22" height="22" rx="7" fill="#3f6b45" class="ink"/>
+  <path d="M372 222 Q400 212 428 222 L468 318 Q400 332 332 318 Z" fill="var(--coat)" class="ink"/>
+  <path d="M400 236 L400 322" class="ink" style="stroke-width:1.6"/>
+  <circle cx="410" cy="252" r="3.4" class="inkf"/><circle cx="410" cy="276" r="3.4" class="inkf"/><circle cx="410" cy="300" r="3.4" class="inkf"/>
+  <path d="M340 300 Q362 304 372 292 M460 300 Q438 304 428 292" class="ink" style="stroke:var(--coatd)"/>
+  <circle id="handL" cx="346" cy="282" r="11" fill="var(--coat)" class="ink"/>
+  <circle id="handR" cx="454" cy="282" r="11" fill="var(--coat)" class="ink"/>
+  <!-- hood + sprout -->
+  <path d="M400 92 Q380 70 362 78 Q376 96 398 98 Z" fill="var(--leaf)" class="ink"/>
+  <path d="M402 96 Q420 64 446 70 Q432 98 404 100 Z" fill="var(--leaf)" class="ink"/>
+  <path d="M400 112 L400 94" class="ink"/>
+  <circle cx="400" cy="176" r="72" fill="var(--coat)" class="ink"/>
+  <circle cx="400" cy="184" r="56" fill="var(--skin)" class="ink"/>
+  <path d="M344 178 Q348 128 400 124 Q452 128 456 178 Q440 160 424 166 Q414 150 400 160 Q386 150 374 166 Q360 158 344 178Z" fill="#4a3226" class="ink"/>
+  <circle cx="384" cy="210" r="1.3" class="inkf"/><circle cx="378" cy="206" r="1.3" class="inkf"/><circle cx="416" cy="210" r="1.3" class="inkf"/><circle cx="422" cy="206" r="1.3" class="inkf"/>
+ </g>
+ <g id="face"></g>
+</g>
+
+<!-- gift: paper pinwheel -->
+<g id="gift" style="display:none">
+ <ellipse cx="300" cy="332" rx="18" ry="4" fill="url(#h)"/>
+ <path d="M300 330 L300 268" class="ink" style="stroke:#8a6a3a;stroke-width:3"/>
+ <g id="wheel" style="transform-origin:300px 262px">
+  <path class="ink blade" d="M300 262 L300 234 Q318 240 300 262Z"/><path class="ink blade b2" d="M300 262 L328 262 Q322 280 300 262Z"/>
+  <path class="ink blade" d="M300 262 L300 290 Q282 284 300 262Z"/><path class="ink blade b2" d="M300 262 L272 262 Q278 244 300 262Z"/>
+  <circle cx="300" cy="262" r="3" class="inkf"/>
+ </g>
+</g>
+<!-- board on the ground -->
+<g id="board" transform="translate(265 362) scale(1 .58)">
+ <g filter="url(#w)" class="ink" style="stroke-width:3"><path d="M92 4 L88 266 M182 0 L186 270 M2 90 L268 94 M0 182 L270 178" vector-effect="non-scaling-stroke"/></g>
+ <g id="marks" filter="url(#w)"></g>
+ <g id="cells"></g>
+</g>
+</svg>
+<div class="bubble" id="bubble" aria-live="polite"></div>
+<div class="note" id="note"></div>
+</div>
+
+<div class="status"><strong id="status">Waking Wren up…</strong><span class="meter">Friendship <i id="meter"></i></span></div>
+<form id="talk"><input id="say" autocomplete="off" maxlength="160" placeholder="Say something to Wren…" aria-label="Say something to Wren"><button id="send">Say it</button><button type="button" class="ghost" id="reset">New game</button><button type="button" class="ghost" id="give" hidden>Give Wren a prize</button></form>
+<p class="foot"><span id="foot"></span> <button type="button" class="ghost" id="forget">Forget me</button></p>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

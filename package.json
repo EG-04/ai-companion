@@ -1,0 +1,18 @@
+{
+  "name": "ai-companion",
+  "version": "0.1.0",
+  "description": "Wren, a small AI companion you play tic-tac-toe with. Runs on your own computer with Ollama.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "offline": "node server/index.js --offline",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}
