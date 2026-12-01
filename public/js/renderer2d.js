@@ -2,20 +2,23 @@
 // main.js only calls the functions on the returned object, so a 3D version
 // later just needs to provide the same functions (setEmotion, say, drawBoard, ...).
 
+import { lookOffset } from '/shared/wren.js';
+
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- Wren's faces, one per emotion (see shared/wren.js for the list) ----
 const E = 'class="inkf"', L = 'class="ink"';
-const eyes = (dx = 0, dy = 0) => `<ellipse cx="${380 + dx}" cy="${186 + dy}" rx="4.2" ry="6" ${E}/><ellipse cx="${420 + dx}" cy="${186 + dy}" rx="4.2" ry="6" ${E}/><circle cx="${381.5 + dx}" cy="${183.5 + dy}" r="1.4" fill="#fff"/><circle cx="${421.5 + dx}" cy="${183.5 + dy}" r="1.4" fill="#fff"/>`;
+// Eyes sit inside <g class="look"> so they can follow the mouse (see lookAt below).
+const eyes = (dx = 0, dy = 0) => `<g class="look"><ellipse cx="${380 + dx}" cy="${186 + dy}" rx="4.2" ry="6" ${E}/><ellipse cx="${420 + dx}" cy="${186 + dy}" rx="4.2" ry="6" ${E}/><circle cx="${381.5 + dx}" cy="${183.5 + dy}" r="1.4" fill="#fff"/><circle cx="${421.5 + dx}" cy="${183.5 + dy}" r="1.4" fill="#fff"/></g>`;
 const blush = '<ellipse cx="368" cy="202" rx="8" ry="4" fill="var(--pink)" opacity=".45"/><ellipse cx="432" cy="202" rx="8" ry="4" fill="var(--pink)" opacity=".45"/>';
 const FACES = {
   neutral: eyes() + `<path d="M394 206 Q400 209 406 206" ${L}/>`,
   happy: `<path d="M372 189 Q380 178 388 189 M412 189 Q420 178 428 189" ${L}/><path d="M392 202 Q400 214 408 202Z" fill="#c4485c" ${L}/>` + blush,
-  smug: `<path d="M372 184 L388 184 M412 184 L428 184" ${L}/><ellipse cx="381" cy="188" rx="4" ry="3" ${E}/><ellipse cx="421" cy="188" rx="4" ry="3" ${E}/><path d="M370 172 L386 170 M414 168 L430 174" ${L}/><path d="M392 207 Q402 210 410 200" ${L}/>`,
+  smug: `<path d="M372 184 L388 184 M412 184 L428 184" ${L}/><g class="look"><ellipse cx="381" cy="188" rx="4" ry="3" ${E}/><ellipse cx="421" cy="188" rx="4" ry="3" ${E}/></g><path d="M370 172 L386 170 M414 168 L430 174" ${L}/><path d="M392 207 Q402 210 410 200" ${L}/>`,
   pout: eyes(0, 1) + `<path d="M372 172 L388 177 M412 177 L428 172" ${L}/><path d="M395 208 Q400 203 405 208" ${L}/>` + blush,
-  surprised: `<circle cx="380" cy="185" r="6.5" ${E}/><circle cx="420" cy="185" r="6.5" ${E}/><circle cx="382" cy="182" r="2" fill="#fff"/><circle cx="422" cy="182" r="2" fill="#fff"/><path d="M372 168 Q380 163 388 168 M412 168 Q420 163 428 168" ${L}/><ellipse cx="400" cy="207" rx="4" ry="5" ${L}/>`,
+  surprised: `<g class="look"><circle cx="380" cy="185" r="6.5" ${E}/><circle cx="420" cy="185" r="6.5" ${E}/><circle cx="382" cy="182" r="2" fill="#fff"/><circle cx="422" cy="182" r="2" fill="#fff"/></g><path d="M372 168 Q380 163 388 168 M412 168 Q420 163 428 168" ${L}/><ellipse cx="400" cy="207" rx="4" ry="5" ${L}/>`,
   thinking: eyes(3, -3) + `<path d="M374 170 L388 172 M412 168 Q420 165 428 169" ${L}/><path d="M394 207 L408 205" ${L}/>`,
   sad: eyes(0, 2) + `<path d="M372 174 L387 169 M413 169 L428 174" ${L}/><path d="M393 209 Q400 203 407 209" ${L}/>`,
 };
@@ -40,6 +43,27 @@ export function createRenderer2D() {
   let typingId = 0;
   let clickable = false;
   let onCell = () => {};
+  let onPoke = () => {};
+  let look = { x: 0, y: 0 }; // where the eyes point right now
+
+  function applyLook() {
+    for (const g of $('face').querySelectorAll('.look')) g.setAttribute('transform', `translate(${look.x.toFixed(2)} ${look.y.toFixed(2)})`);
+  }
+
+  // Eyes follow the mouse while it's over the picture.
+  const svg = $('stage').querySelector('svg');
+  $('stage').addEventListener('pointermove', (e) => {
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()); // screen -> picture coordinates
+    look = lookOffset(p.x - 400, p.y - 186); // 400,186 = between Wren's eyes
+    applyLook();
+  });
+  $('stage').addEventListener('pointerleave', () => { look = { x: 0, y: 0 }; applyLook(); });
+
+  // Clicking (poking) Wren.
+  $('wren').addEventListener('click', () => onPoke());
+  $('wren').addEventListener('animationend', (e) => { if (e.animationName === 'squish') $('wren').classList.remove('poked'); });
 
   $('cells').addEventListener('click', (e) => {
     const i = e.target.dataset?.i;
@@ -65,6 +89,20 @@ export function createRenderer2D() {
   return {
     setEmotion(name) {
       $('face').innerHTML = FACES[name] ?? FACES.neutral;
+      applyLook();
+    },
+
+    onWrenPoke(fn) {
+      onPoke = fn;
+    },
+
+    /** A little squish when she's poked. */
+    squish() {
+      if (reduceMotion) return;
+      const w = $('wren');
+      w.classList.remove('poked');
+      void w.getBBox(); // restart the animation
+      w.classList.add('poked');
     },
 
     /** Show Wren's speech bubble, typed out letter by letter. */

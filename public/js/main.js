@@ -5,6 +5,7 @@
 
 import { isLegalMove, applyMove, PLAYER } from '/shared/tictactoe.js';
 import { createRenderer2D } from './renderer2d.js';
+import { createPokeCounter, POKE_LINES } from '/shared/wren.js';
 
 const view = createRenderer2D();
 const $ = (id) => document.getElementById(id);
@@ -64,6 +65,7 @@ function setBusy(on) {
 
 async function act(path, body) {
   if (busy) return;
+  clearTimeout(sulkTimer); // a real answer is coming; don't let a late "...fine." cover it
   setBusy(true);
   view.showThinking();
   try {
@@ -98,6 +100,19 @@ $('reset').addEventListener('click', () => { view.hidePlayerLine(); act('/api/ne
 $('give').addEventListener('click', () => { $('give').hidden = true; act('/api/gift', {}); });
 $('forget').addEventListener('click', () => {
   if (confirm('Make Wren forget your name, the score and her friendship with you?')) act('/api/forget', {});
+});
+
+// Poke Wren too many times and she sulks. Just for fun: no AI call, no friendship change.
+const pokes = createPokeCounter();
+const pickLine = (list) => list[Math.floor(Math.random() * list.length)];
+let sulkTimer = 0;
+view.onWrenPoke(() => {
+  if (busy || !state) return; // she's thinking: leave her be
+  view.squish();
+  if (!pokes.poke(Date.now())) return;
+  view.say(pickLine(POKE_LINES.annoyed), 'pout');
+  clearTimeout(sulkTimer);
+  sulkTimer = setTimeout(() => { if (!busy) view.say(pickLine(POKE_LINES.fine), 'pout'); }, 1800);
 });
 
 // Start: say hello

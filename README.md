@@ -95,6 +95,7 @@ Open **http://localhost:3000** in your browser.
 - After a game ends, press **Give Wren a prize**. She won't know what it is. Tell her how to use it.
 - Try telling her she's not allowed to do something.
 - The hearts are the friendship meter. Being nice (and gifts) fills it.
+- Move your mouse around: Wren's eyes follow it. Poke her (click her) a few times quickly and see what happens.
 
 The very first reply can take 10 to 30 seconds while Ollama loads the model into memory. After that it's quicker.
 
@@ -151,7 +152,7 @@ ai-companion/
 ├─ config.json            Settings: port, which AI, which model
 ├─ shared/                Used by BOTH the server and the browser
 │  ├─ tictactoe.js        The game rules. The only place rules live.
-│  └─ wren.js             Wren's emotion list, friendship max, line length
+│  └─ wren.js             Wren's emotion list, friendship max, line length, eye-follow and poke rules
 ├─ server/                Runs on your PC with Node.js
 │  ├─ index.js            Web server + API (/api/move, /api/chat, ...)
 │  ├─ companion.js        Wren's brain: builds the prompt, checks the AI's answer, keeps score
