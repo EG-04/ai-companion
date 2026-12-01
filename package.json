@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node server/index.js",
     "offline": "node server/index.js --offline",
-    "test": "node --test"
+    "test": "node --test",
+    "wren-test": "node tools/wren-test/main.js"
   },
   "engines": {
     "node": ">=18.17"
