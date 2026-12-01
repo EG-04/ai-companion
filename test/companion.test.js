@@ -20,7 +20,7 @@ test('reads JSON even when the model wraps it in text', () => {
 
 test('cleanReply throws away anything strange', () => {
   const r = cleanReply({ say: 'hi 😀', emotion: 'furious', move: '4', affection: 7, action: 'delete_everything' });
-  assert.deepEqual(r, { say: 'hi', emotion: 'neutral', move: 4, affection: 0, action: 'none' });
+  assert.deepEqual(r, { say: 'hi', emotion: 'neutral', affection: 0, action: 'none' });
   assert.equal(tidySay('{"say": "oops"}'), '');
   assert.ok(tidySay('word '.repeat(80)).length <= 163);
 });
@@ -31,14 +31,21 @@ test('finds names', () => {
   assert.equal(findName("i'm tired"), null);
 });
 
-test("an illegal AI move is replaced by a legal one", async () => {
-  const wren = setup([JSON.stringify({ say: 'mine!', emotion: 'smug', move: 0, affection: 0, action: 'none' })]);
-  const res = await wren.playerMove(0); // player takes 0, AI tries to take 0 too
-  assert.equal(res.game.board[0], 'X');
-  assert.notEqual(res.wren.move, 0);
+test('code picks Wren\'s move first, and the AI is told exactly where she went', async () => {
+  const prompts = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wren-'));
+  const provider = { name: 'fake', async reply({ messages }) { prompts.push(messages[0].content); return JSON.stringify({ say: 'mine!', emotion: 'smug', move: 4, affection: 0, action: 'none' }); } };
+  const wren = new Companion({ provider, memory: new Memory(path.join(dir, 'm.json')), log: () => {} });
+  const res = await wren.playerMove(4); // player takes the center; the AI "asks" for the center too
+  assert.equal(res.game.board[4], 'X');
+  assert.notEqual(res.wren.move, 4, 'the AI cannot choose the move');
   assert.equal(res.game.board[res.wren.move], 'O');
   assert.equal(res.game.board.filter((c) => c === 'O').length, 1);
   assert.equal(res.wren.say, 'mine!');
+  const names = ['top-left corner', 'top middle', 'top-right corner', 'middle left', 'center', 'middle right', 'bottom-left corner', 'bottom middle', 'bottom-right corner'];
+  assert.match(prompts[0], new RegExp(`YOU put your O in the ${names[res.wren.move]}`));
+  assert.match(prompts[0], /Player's X marks: center\./);
+  assert.doesNotMatch(prompts[0], /cell \d/, 'no cell numbers in the prompt');
 });
 
 test('the player cannot move out of turn or onto a taken cell', async () => {

@@ -1,8 +1,9 @@
 // Wren's "brain" on the server: game state, rules, friendship and talking to the AI.
 //
-// The important idea: the AI only SUGGESTS things (what to say, a face, a move).
-// This code decides what actually happens. A bad move from the AI is replaced,
-// a made-up emotion becomes 'neutral', and friendship can only change by small steps.
+// The important idea: the AI only TALKS. Code makes every decision.
+// Wren's moves are picked here first, then the AI is told what she did and only
+// writes her line about it, so what she says always matches the board.
+// A made-up emotion becomes 'neutral', and friendship can only change by small steps.
 //
 // Nothing in here draws anything, so a 3D front end (Godot, etc.) can use the same API.
 
@@ -42,11 +43,12 @@ export class Companion {
       return this.#respond({ say: "hey. you can't go there.", emotion: 'pout', move: null }, { rejected: true });
     }
     this.game.board = T.applyMove(board, cell, T.PLAYER, first);
-    this.memory.remember('event', `player put X on cell ${cell}`);
+    const where = T.CELL_NAMES[cell];
+    this.memory.remember('event', `player put X in the ${where}`);
 
     const result = T.getResult(this.game.board);
-    if (result) return this.#gameOver(result, `The player put X on cell ${cell}.`);
-    return this.#wrenTurn(`The player put X on cell ${cell}. Now it is your turn to move.`);
+    if (result) return this.#gameOver(result, `The player put an X in the ${where}.`);
+    return this.#wrenTurn(`The player put an X in the ${where}.`);
   }
 
   /** The player typed something. */
@@ -61,7 +63,7 @@ export class Companion {
 
     const over = Boolean(T.getResult(this.game.board));
     const situation = over ? 'The game is over.' : `It is the player's turn in the game.`;
-    const reply = await this.#ask(`The player said to you: "${text}"\n${situation} Do not move: set "move" to null.`, false);
+    const reply = await this.#ask(`The player said to you: "${text}"\n${situation}`);
 
     // Backup lines if the AI is unavailable
     if (reply.offline) {
@@ -93,7 +95,7 @@ export class Companion {
     this.memory.remember('event', `new game, ${first === T.WREN ? 'Wren' : 'player'} goes first`);
 
     if (first === T.WREN) {
-      return this.#wrenTurn('A new game just started and you go first. Pick your move.', line);
+      return this.#wrenTurn('A new game just started and you go first.', line);
     }
     return this.#respond({ say: line || 'new game. you go first. go on.', emotion: emotion || 'smug', move: null, affection });
   }
@@ -105,7 +107,7 @@ export class Companion {
     }
     this.memory.data.gift = 'given';
     this.memory.remember('event', 'the player gave Wren a prize: a paper pinwheel');
-    const reply = await this.#ask('The player says "You won something!" and a small paper pinwheel appears by your feet. You have never seen one and do not know what it does. React. Do not move: set "move" to null.', false);
+    const reply = await this.#ask('The player says "You won something!" and a small paper pinwheel appears by your feet. You have never seen one and do not know what it does. React.');
     if (reply.offline) Object.assign(reply, { say: pick(BACKUP_LINES.gift), emotion: 'surprised' });
     return this.#respond(reply, { friendshipBonus: 1, giftGiven: true });
   }
@@ -119,36 +121,36 @@ export class Companion {
   // ---------- inside ----------
 
   async #wrenTurn(whatHappened, openingLine) {
-    const reply = await this.#ask(whatHappened, true);
+    // 1. CODE picks Wren's move (always legal) and plays it.
     const { board, first } = this.game;
-
-    // RULE CHECK: use the AI's move only if it's legal. Otherwise code picks one.
-    let move = reply.move;
-    if (!T.isLegalMove(board, move, T.WREN, first)) {
-      if (!reply.offline) this.log(`[rules] AI suggested move ${JSON.stringify(move)}, which isn't legal. Using a backup move.`);
-      move = T.backupMove(board, this.skill);
-      reply.moveFromAI = false;
-    }
+    const move = T.backupMove(board, this.skill);
     this.game.board = T.applyMove(board, move, T.WREN, first);
-    reply.move = move;
-    this.memory.remember('event', `Wren put O on cell ${move}`);
-
+    const where = T.CELL_NAMES[move];
+    this.memory.remember('event', `Wren put O in the ${where}`);
     const result = T.getResult(this.game.board);
+    if (result) this.#countResult(result);
+
+    // 2. THEN the AI is told what she did and only writes her line.
+    const outcome = result?.winner === T.WREN ? 'That made three O marks in a row: YOU WON this game!'
+      : result?.winner === 'draw' ? 'The board is now full: the game is a draw.'
+      : `The game goes on. Now it is the player's turn.`;
+    const reply = await this.#ask(`${whatHappened}\nThen YOU put your O in the ${where}. ${outcome}\nSay something about your move.`);
+    reply.move = move;
+
     if (reply.offline) {
       const lines = result?.winner === T.WREN ? BACKUP_LINES.wrenWon : result?.winner === 'draw' ? BACKUP_LINES.draw : BACKUP_LINES.move;
       reply.say = openingLine || pick(lines);
       reply.emotion = result?.winner === T.WREN ? 'smug' : 'thinking';
     }
-    if (result) this.#countResult(result);
     return this.#respond(reply);
   }
 
   async #gameOver(result, whatHappened) {
     this.#countResult(result);
     const text = result.winner === T.PLAYER
-      ? `${whatHappened} That made three in a row: the player beat you.`
+      ? `${whatHappened} That made three X marks in a row: the player beat you.`
       : `${whatHappened} The board is full: the game is a draw.`;
-    const reply = await this.#ask(`${text} React to the result. Do not move: set "move" to null.`, false);
+    const reply = await this.#ask(`${text} React to the result.`);
     if (reply.offline) {
       reply.say = pick(result.winner === T.PLAYER ? BACKUP_LINES.playerWon : BACKUP_LINES.draw);
       reply.emotion = result.winner === T.PLAYER ? 'pout' : 'neutral';
@@ -164,10 +166,9 @@ export class Companion {
   }
 
   /** Build the prompt, call the AI, and turn its answer into something safe to use. */
-  async #ask(whatHappened, needMove) {
+  async #ask(whatHappened) {
     const m = this.memory.data;
     const { board } = this.game;
-    const free = T.emptyCells(board);
     const recent = m.recent.slice(-10).map((r) => r.who === 'event' ? `(${r.text})` : `${r.who === 'wren' ? 'Wren' : 'Player'}: ${r.text}`).join('\n');
 
     const context = [
@@ -176,11 +177,8 @@ export class Companion {
       m.gift === 'given' ? 'Gift: a paper pinwheel the player gave you lies by your feet. You do not know what it does. If the player tells you to blow on it or spin it, set action to "use_gift".' : '',
       m.gift === 'used' ? 'Gift: your paper pinwheel is spinning next to you. You love it.' : '',
       '',
-      'Tic-tac-toe board (you are O, the player is X, numbers are empty cells):',
-      T.boardToText(board),
-      needMove ? `Empty cells you may choose: ${JSON.stringify(free)}.` : '',
-      needMove && T.winningCells(board, T.WREN).length ? `You can win right now with cell ${T.winningCells(board, T.WREN)[0]}.` : '',
-      needMove && T.winningCells(board, T.PLAYER).length ? `Careful: the player wins next turn unless you take cell ${T.winningCells(board, T.PLAYER)[0]}.` : '',
+      'Tic-tac-toe board right now (you are O, the player is X, dots are empty):',
+      T.describeBoard(board),
       '',
       'Recent conversation:',
       recent || '(nothing yet)',
@@ -244,14 +242,12 @@ export function parseJson(raw) {
 
 /** Check every field the AI sent. Anything missing or strange gets a safe default. */
 export function cleanReply(r) {
-  const out = { say: '', emotion: 'neutral', move: null, affection: 0, action: 'none' };
+  const out = { say: '', emotion: 'neutral', affection: 0, action: 'none' };
   if (!r || typeof r !== 'object') return out;
 
   if (typeof r.say === 'string') out.say = tidySay(r.say);
   const emotion = String(r.emotion ?? r.mood ?? '').toLowerCase();
   if (EMOTIONS.includes(emotion)) out.emotion = emotion;
-  const move = typeof r.move === 'string' && /^\d$/.test(r.move.trim()) ? Number(r.move) : r.move;
-  if (Number.isInteger(move)) out.move = move;
   const aff = Number(r.affection);
   if (aff === -1 || aff === 0 || aff === 1) out.affection = aff;
   if (ACTIONS.includes(r.action)) out.action = r.action;

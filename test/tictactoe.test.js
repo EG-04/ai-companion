@@ -34,3 +34,10 @@ test('backup move wins when it can and blocks when it must', () => {
   assert.equal(T.backupMove(b('XX.' + 'O..' + '...'), 0, never), 2, 'blocks');
   assert.equal(T.backupMove(b('XX.' + 'O..' + '...'), 1), 2, 'perfect play blocks too');
 });
+
+test('describes the board in words', () => {
+  const text = T.describeBoard(b('X.O' + '.X.' + '...'));
+  assert.match(text, /^X \. O\n\. X \.\n\. \. \./);
+  assert.match(text, /Your O marks: top-right corner\./);
+  assert.match(text, /Player's X marks: top-left corner, center\./);
+});

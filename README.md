@@ -138,7 +138,7 @@ These check the game rules and that bad AI replies get caught.
 - **How she talks:** `server/personality.js`. The *example lines* matter most: small models copy examples
   far better than they follow descriptions. Keep lines short and in her voice. Restart the server after editing.
 - **How good she is at the game:** `"wrenSkill"` in `config.json` (0 = clumsy, 1 = never loses).
-  This is only used when the AI picks a bad move and the code chooses for her.
+  The code picks all of Wren's moves; she always takes a win and blocks yours, and this sets how often she plays perfectly.
 - **Which AI model:** `"model"` under `"ollama"` in `config.json`. Any model from `ollama list` works.
 - **Creativity:** `"temperature"` in `config.json` (lower = calmer and more predictable, higher = wilder).
 
@@ -173,16 +173,16 @@ ai-companion/
 
 ### Who decides what
 
-The AI only **suggests**. Every reply has to be JSON like this:
+The AI only **talks**. On Wren's turn, the code picks her move first and plays it, then tells the AI
+what happened in words ("you put your O in the top-right corner. the game goes on.") and asks for her line.
+That way what she says always matches the board. Every reply has to be JSON like this:
 
 ```json
-{ "say": "hmm... the middle. obviously.", "emotion": "smug", "move": 4, "affection": 0, "action": "none" }
+{ "say": "the corner. mine now.", "emotion": "smug", "affection": 0, "action": "none" }
 ```
 
 Then `server/companion.js` checks it:
 
-- `move`: used only if `shared/tictactoe.js` says it's legal (empty cell, Wren's turn, game not over).
-  Otherwise the code picks a move and logs `[rules] AI suggested move ...` in the server window.
 - `emotion`: must be one of `neutral, happy, smug, pout, surprised, thinking, sad`. Otherwise `neutral`.
 - `affection`: only -1, 0 or +1 per reply, and the meter stays between 0 and 5.
 - `action`: `new_game` or `use_gift`, and only when it makes sense (you can't use a gift you don't have).
