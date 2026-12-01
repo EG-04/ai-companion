@@ -107,8 +107,24 @@ export function backupMove(board, skill = 0.7, random = Math.random) {
   return free[Math.floor(random() * free.length)];
 }
 
-/** Board as text for the AI prompt, e.g. "X | 1 | O" rows with empty cells shown as their number. */
-export function boardToText(board) {
-  const show = board.map((v, i) => v || String(i));
-  return [0, 3, 6].map((r) => show.slice(r, r + 3).join(' | ')).join('\n');
+/** Plain-English names for the cells. Small AI models handle these far better than numbers. */
+export const CELL_NAMES = [
+  'top-left corner', 'top middle', 'top-right corner',
+  'middle left', 'center', 'middle right',
+  'bottom-left corner', 'bottom middle', 'bottom-right corner',
+];
+
+const listCells = (cells) => (cells.length ? cells.map((i) => CELL_NAMES[i]).join(', ') : 'none');
+
+/**
+ * Board as text for the AI prompt: a small picture plus who has which cells, in words.
+ *   X . O
+ *   . X .
+ *   . . .
+ *   Your O marks: top-right corner. Player's X marks: top-left corner, center. Empty: ...
+ */
+export function describeBoard(board) {
+  const picture = [0, 3, 6].map((r) => board.slice(r, r + 3).map((v) => v || '.').join(' ')).join('\n');
+  const cellsOf = (mark) => board.flatMap((v, i) => (v === mark ? [i] : []));
+  return `${picture}\nYour O marks: ${listCells(cellsOf(WREN))}.\nPlayer's X marks: ${listCells(cellsOf(PLAYER))}.\nEmpty: ${listCells(emptyCells(board))}.`;
 }
