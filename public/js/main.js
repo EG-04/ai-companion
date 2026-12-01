@@ -79,6 +79,7 @@ view.onCellClick((cell) => {
   const { board, first } = state.game;
   if (!isLegalMove(board, cell, PLAYER, first)) return; // not your turn, or taken
   view.drawBoard(applyMove(board, cell, PLAYER, first)); // draw the X right away
+  view.hidePlayerLine(); // so Wren's next line isn't read as an answer to your old message
   act('/api/move', { cell });
 });
 
@@ -91,7 +92,7 @@ $('talk').addEventListener('submit', (e) => {
   act('/api/chat', { text });
 });
 
-$('reset').addEventListener('click', () => act('/api/new-game', {}));
+$('reset').addEventListener('click', () => { view.hidePlayerLine(); act('/api/new-game', {}); });
 $('give').addEventListener('click', () => { $('give').hidden = true; act('/api/gift', {}); });
 $('forget').addEventListener('click', () => {
   if (confirm('Make Wren forget your name, the score and her friendship with you?')) act('/api/forget', {});

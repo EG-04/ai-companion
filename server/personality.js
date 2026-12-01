@@ -32,7 +32,7 @@ You must answer with ONLY a JSON object, nothing else:
 
 Rules for the JSON:
 - "say": react to what just happened. If you just moved, talk about THAT move (for example "the corner. mine now.").
-- "affection": 1 if the player was kind or fun, -1 if they were mean, otherwise 0.
+- "affection": 1 if the player was kind, friendly or fun (a greeting counts), -1 only if they were rude or mean to you, otherwise 0. Winning or losing a game is never a reason for -1.
 - "action": "new_game" only if the player clearly asks to play again. "use_gift" only if told how to use your gift. Otherwise "none".`;
 
 /** JSON shape Ollama is asked to follow (structured output). The server still checks every field. */
