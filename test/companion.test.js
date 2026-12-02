@@ -4,12 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { Companion, cleanReply, parseJson, tidySay } from '../server/companion.js';
-import { Memory, findName } from '../server/memory.js';
+import { Memory, findName, cleanMemory } from '../server/memory.js';
+import * as T from '../shared/tictactoe.js';
+const { getResult } = T;
 
 function setup(replies) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wren-'));
   const provider = { name: 'fake', async reply() { const r = replies.shift(); if (r instanceof Error) throw r; return r ?? ''; } };
-  const memory = new Memory(path.join(dir, 'memory.json'));
+  const memory = new Memory(path.join(dir, 'memory.json'), 20, () => {});
   return new Companion({ provider, memory, log: () => {} });
 }
 
@@ -50,10 +52,15 @@ test('code picks Wren\'s move first, and the AI is told exactly where she went',
 
 test('the player cannot move out of turn or onto a taken cell', async () => {
   const wren = setup([JSON.stringify({ say: 'ok', emotion: 'happy', move: 4, affection: 0, action: 'none' })]);
-  await wren.playerMove(0);
-  const res = await wren.playerMove(4);
-  assert.equal(res.rejected, true);
-  assert.equal(res.game.board.filter(Boolean).length, 2);
+  const first = await wren.playerMove(0);
+  for (const cell of [0, first.wren.move]) { // the X already there, and wherever Wren put her O
+    const res = await wren.playerMove(cell);
+    assert.equal(res.rejected, true);
+    assert.equal(res.game.board.filter(Boolean).length, 2);
+  }
+  assert.equal((await wren.playerMove(-1)).rejected, true, 'off the board');
+  assert.equal((await wren.playerMove('4')).rejected, true, 'not a number');
+  assert.equal((await wren.playerMove(undefined)).rejected, true, 'nothing sent');
 });
 
 test('when the AI is down, Wren uses backup lines and still plays', async () => {
@@ -95,4 +102,81 @@ test('moves and game results never change friendship, only what the player says'
   assert.equal(wren.memory.data.friendship, start);
   await wren.chat('you are annoying');
   assert.equal(wren.memory.data.friendship, start - 1);
+});
+
+const say = (text, extra = {}) => JSON.stringify({ say: text, emotion: 'happy', affection: 0, action: 'none', ...extra });
+
+test('names: no false names, and curly apostrophes work', () => {
+  assert.equal(findName('call me later'), null);
+  assert.equal(findName('names are hard'), null);
+  assert.equal(findName('my name’s Sam'), 'Sam');
+  assert.equal(findName("name's Jo-"), 'Jo');
+});
+
+test('a broken memory file is kept as a copy and Wren starts fresh', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wren-'));
+  const file = path.join(dir, 'memory.json');
+  fs.writeFileSync(file, '{"playerName": "Ern'); // half-written
+  const m = new Memory(file, 20, () => {});
+  assert.equal(m.data.playerName, null);
+  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('memory.broken-')), 'backup kept');
+  assert.equal(m.save(), true);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).friendship, 2);
+  assert.ok(!fs.existsSync(file + '.tmp'), 'no temp file left behind');
+});
+
+test('odd values in the memory file are fixed, not trusted', () => {
+  const m = cleanMemory({ playerName: 5, friendship: '99', score: { player: -3, wren: 'x', draw: 2 }, gift: 'banana', recent: 'oops' });
+  assert.deepEqual(m, { playerName: null, friendship: 5, score: { player: 0, wren: 0, draw: 2 }, gift: 'none', recent: [] });
+  assert.deepEqual(cleanMemory(null).recent, []);
+  assert.deepEqual(cleanMemory([1, 2]).score, { player: 0, wren: 0, draw: 0 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wren-'));
+  const file = path.join(dir, 'memory.json');
+  fs.writeFileSync(file, '\uFEFF{"playerName":"Ernest","recent":[{"who":"player","text":"hi"},{"who":"hacker"},null]}');
+  const loaded = new Memory(file, 20, () => {});
+  assert.equal(loaded.data.playerName, 'Ernest', 'Notepad byte-order mark is fine');
+  assert.deepEqual(loaded.data.recent, [{ who: 'player', text: 'hi' }]);
+});
+
+test('if saving fails, the game keeps going', async () => {
+  const wren = setup([say('ok')]);
+  wren.memory.file = path.join(wren.memory.file, 'not-a-folder', 'memory.json'); // can't be written
+  const fileAsDir = path.dirname(path.dirname(wren.memory.file));
+  fs.writeFileSync(fileAsDir, 'x');
+  const res = await wren.playerMove(4);
+  assert.equal(res.game.board[4], 'X');
+});
+
+test('mid-game, a stray "new_game" from the AI does not wipe the board', async () => {
+  const wren = setup([say('ok'), say('hi!', { action: 'new_game' }), say('fine. again.', { action: 'new_game' }), say('my move')]);
+  await wren.playerMove(4);
+  const res = await wren.chat('hello there');
+  assert.equal(res.game.board.filter(Boolean).length, 2, 'game kept');
+  const again = await wren.chat('can we restart?');
+  assert.ok(again.game.board.filter(Boolean).length <= 1, 'player asked, so it starts over');
+});
+
+test('Wren takes a win right away instead of dragging it out', () => {
+  // O can win now at 2 (top row). Perfect play must take it.
+  const board = ['O', 'O', '', 'X', 'X', '', 'X', '', ''];
+  for (let i = 0; i < 20; i++) assert.equal(T.backupMove(board, 1), 2);
+});
+
+test('full games always end properly: wins, draws, and rematches with either starter', async () => {
+  const wren = setup(Array(400).fill(say('hm')));
+  for (let game = 0; game < 8; game++) {
+    let res = await wren.newGame();
+    let guard = 0;
+    while (!res.game.result && guard++ < 10) {
+      const free = res.game.board.flatMap((v, i) => (v ? [] : [i]));
+      assert.equal(res.game.turn, 'X', "it's always the player's turn when the server answers");
+      res = await wren.playerMove(free[Math.floor(Math.random() * free.length)]);
+      assert.notEqual(res.rejected, true);
+    }
+    assert.ok(res.game.result, 'game finished');
+    assert.deepEqual(res.game.result, getResult(res.game.board));
+    assert.equal((await wren.playerMove(res.game.board.indexOf(''))).rejected, true, 'no moves after the game ends');
+  }
+  const s = wren.memory.data.score;
+  assert.equal(s.player + s.wren + s.draw, 8, 'every game counted exactly once');
 });

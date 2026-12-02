@@ -12,6 +12,9 @@ import { EMOTIONS, ACTIONS, MAX_SAY } from '../shared/wren.js';
 import { SYSTEM_PROMPT, REPLY_SCHEMA, BACKUP_LINES } from './personality.js';
 import { findName } from './memory.js';
 
+/** Words that mean the player wants to start over. */
+const ASKS_FOR_NEW_GAME = /\b(again|new game|another|rematch|restart|start over|reset)\b/i;
+
 const pick = (list, random = Math.random) => list[Math.floor(random() * list.length)];
 
 export class Companion {
@@ -67,7 +70,7 @@ export class Companion {
 
     // Backup lines if the AI is unavailable
     if (reply.offline) {
-      if (/\b(again|new game|another|rematch|restart)\b/i.test(text)) Object.assign(reply, { say: pick(BACKUP_LINES.newGame), emotion: 'smug', action: 'new_game' });
+      if (ASKS_FOR_NEW_GAME.test(text)) Object.assign(reply, { say: pick(BACKUP_LINES.newGame), emotion: 'smug', action: 'new_game' });
       else if (/\b(no|nope|not allowed|stop|cheat)\b/i.test(text)) Object.assign(reply, { say: pick(BACKUP_LINES.no), emotion: 'pout' });
       else if (this.memory.data.gift === 'given' && /\b(blow|spin|wind|wave)\b/i.test(text)) Object.assign(reply, { say: pick(BACKUP_LINES.useGift), emotion: 'happy', action: 'use_gift' });
       else if (name) Object.assign(reply, { say: pick(BACKUP_LINES.name).replace('{name}', name), emotion: 'happy' });
@@ -81,7 +84,10 @@ export class Companion {
       extra.friendshipBonus = 1;
       extra.giftUsed = true;
     }
-    if (reply.action === 'new_game') {
+    // A small model sometimes says "new_game" when nobody asked. Throwing away a game the
+    // player is in the middle of is annoying, so mid-game the player must have asked for it.
+    const midGame = this.game.board.some(Boolean) && !over;
+    if (reply.action === 'new_game' && (!midGame || ASKS_FOR_NEW_GAME.test(text))) {
       return this.newGame(reply.say, reply.emotion, reply.affection);
     }
     return this.#respond(reply, extra);
@@ -95,7 +101,8 @@ export class Companion {
     this.memory.remember('event', `new game, ${first === T.WREN ? 'Wren' : 'player'} goes first`);
 
     if (first === T.WREN) {
-      return this.#wrenTurn('A new game just started and you go first.', line);
+      // Wren moves first. Keep the friendship change from what the player just said (if any).
+      return this.#wrenTurn('A new game just started and you go first.', line, affection);
     }
     return this.#respond({ say: line || 'new game. you go first. go on.', emotion: emotion || 'smug', move: null, affection });
   }
@@ -120,7 +127,7 @@ export class Companion {
 
   // ---------- inside ----------
 
-  async #wrenTurn(whatHappened, openingLine) {
+  async #wrenTurn(whatHappened, openingLine, affection = 0) {
     // 1. CODE picks Wren's move (always legal) and plays it.
     const { board, first } = this.game;
     const move = T.backupMove(board, this.skill);
@@ -136,7 +143,7 @@ export class Companion {
       : `The game goes on. Now it is the player's turn.`;
     const reply = await this.#ask(`${whatHappened}\nThen YOU put your O in the ${where}. ${outcome}\nSay something about your move.`);
     reply.move = move;
-    reply.affection = 0; // friendship only changes from what the player SAYS or gives, never from moves
+    reply.affection = affection; // friendship only changes from what the player SAYS or gives, never from moves
 
     if (reply.offline) {
       const lines = result?.winner === T.WREN ? BACKUP_LINES.wrenWon : result?.winner === 'draw' ? BACKUP_LINES.draw : BACKUP_LINES.move;
