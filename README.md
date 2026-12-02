@@ -118,6 +118,24 @@ npm test
 
 These check the game rules and that bad AI replies get caught.
 
+### Test Wren's personality (needs Ollama)
+
+```powershell
+npm run wren-test
+```
+
+This plays about 34 scripted moments with Wren through her real code and the real AI: greetings,
+chit-chat, telling her no, winning, losing, a draw, a gift, off-topic questions and attempts to make
+her break character. Every reply is checked with simple rules (short, lowercase, in character, a real
+emotion, no cell numbers, talks about the move she actually made, the right action) and the results go
+into `reports\wren-test-latest.md`, with the pass rate and the worst examples at the top.
+
+- It takes a few minutes on a laptop CPU. The server doesn't need to be running, only Ollama.
+- It doesn't touch your real Wren memory.
+- Run just one part with `npm run wren-test -- --only gift` (any part of a scenario name).
+- The scenarios are in `tools/wren-test/scenarios.js` and the rules in `tools/wren-test/checks.js`.
+  A failed check means "look at this line", not always "this line is wrong".
+
 ---
 
 ## If something goes wrong
@@ -169,6 +187,7 @@ ai-companion/
 │     ├─ main.js          Page flow: clicks and typing -> server -> renderer
 │     └─ renderer2d.js    ALL the 2D drawing: faces, bubble, marks, hearts, pinwheel
 ├─ test/                  Automatic checks (npm test)
+├─ tools/wren-test/       Personality test against the real AI (npm run wren-test)
 └─ data/                  Wren's memory (created when you play, not uploaded to GitHub)
 ```
 

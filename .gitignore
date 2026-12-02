@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 
 # Wren's memory (your name, score, recent chat). Stays on your computer.
 data/
+
+# Wren test reports (npm run wren-test)
+reports/
