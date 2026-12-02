@@ -25,17 +25,35 @@ app.use(express.static(path.join(root, 'public')));
 app.use('/shared', express.static(path.join(root, 'shared')));
 
 // One thing at a time: Wren can't think about two messages at once.
+//
+// Two ways to answer:
+// - Normal: one JSON object at the end (simple; what a Godot front end or curl gets).
+// - Streaming, if the page asks with the header "Accept: application/x-ndjson": one JSON object
+//   per line as things happen ({"board":...} when Wren moves, {"say":"..."} as her line grows
+//   word by word), and finally {"done": <the normal answer>} or {"error": "..."}.
 function handle(fn) {
   return async (req, res) => {
     if (wren.busy) return res.status(409).json({ error: 'Wren is still thinking.' });
+    const streaming = String(req.get('accept') ?? '').includes('application/x-ndjson');
+    const send = (obj) => res.write(JSON.stringify(obj) + '\n');
     wren.busy = true;
+    if (streaming) {
+      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.flushHeaders();
+      wren.onProgress = send;
+    }
     try {
-      res.json(await fn(req));
+      const data = await fn(req);
+      if (streaming) res.end(JSON.stringify({ done: data }) + '\n');
+      else res.json(data);
     } catch (err) {
       console.error(err);
-      res.status(500).json({ error: 'Something went wrong on the server. Check the terminal window.' });
+      const error = 'Something went wrong on the server. Check the terminal window.';
+      if (streaming) res.end(JSON.stringify({ error }) + '\n');
+      else res.status(500).json({ error });
     } finally {
       wren.busy = false;
+      wren.onProgress = null;
     }
   };
 }

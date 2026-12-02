@@ -40,7 +40,26 @@ function inkPath(d, { color, width = 3.4, delay = 0 } = {}) {
 
 export function createRenderer2D() {
   let shown = Array(9).fill(''); // what is currently drawn on the board
-  let typingId = 0;
+  // Typing: the bubble shows typingText.slice(0, typed) and adds one letter every 24 ms.
+  // While a line streams in, typingText keeps getting longer and the typing just keeps going.
+  let typingText = '';
+  let typed = 0;
+  let typingTimer = 0;
+  let streaming = false;
+  function typeOut(text, carryOn) {
+    const el = $('bubble');
+    el.classList.add('on');
+    clearTimeout(typingTimer);
+    if (!carryOn || !text.startsWith(typingText.slice(0, typed))) typed = 0;
+    typingText = text;
+    if (reduceMotion) { typed = text.length; el.textContent = text; return; }
+    const step = () => {
+      typed = Math.min(typed + 1, typingText.length);
+      el.textContent = typingText.slice(0, typed);
+      if (typed < typingText.length) typingTimer = setTimeout(step, 24);
+    };
+    step();
+  }
   let clickable = false;
   let onCell = () => {};
   let onPoke = () => {};
@@ -108,22 +127,21 @@ export function createRenderer2D() {
     /** Show Wren's speech bubble, typed out letter by letter. */
     say(text, emotion) {
       if (emotion) this.setEmotion(emotion);
-      const el = $('bubble');
-      el.classList.add('on');
-      const id = ++typingId;
-      if (reduceMotion) { el.textContent = text; return; }
-      el.textContent = '';
-      let n = 0;
-      const step = () => {
-        if (id !== typingId) return;
-        el.textContent = text.slice(0, ++n);
-        if (n < text.length) setTimeout(step, 24);
-      };
-      step();
+      typeOut(text, streaming); // if this line was being streamed in, carry on instead of starting over
+      streaming = false;
+    },
+
+    /** Her line so far, while the AI is still writing it. Call again as it grows; finish with say(). */
+    sayLive(text) {
+      streaming = true;
+      typeOut(text, true);
     },
 
     showThinking() {
-      typingId++;
+      clearTimeout(typingTimer);
+      typingText = '';
+      typed = 0;
+      streaming = false;
       this.setEmotion('thinking');
       const el = $('bubble');
       el.classList.add('on');

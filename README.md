@@ -239,3 +239,9 @@ API keys (for example for the Claude API later) go in environment variables on t
 | `POST /api/forget` | | Wipe Wren's memory of you |
 
 Every call returns `{ wren, game, memory, friendshipChange, ... }`.
+
+**Streaming (what the web page uses):** send the header `Accept: application/x-ndjson` and the
+answer comes back one JSON object per line while Wren is still thinking: `{"board": [...]}` as soon
+as she moves, `{"say": "the top cor"}` again and again as her line grows word by word, and at the
+end `{"done": { ...the normal answer... }}` (or `{"error": "..."}`). Without that header you just get
+the normal answer at the end, so a simple front end doesn't need to deal with streaming.
