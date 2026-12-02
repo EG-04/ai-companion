@@ -99,6 +99,10 @@ export function createRenderer2D() {
       n.classList.add('on');
     },
 
+    hidePlayerLine() {
+      $('note').classList.remove('on');
+    },
+
     /** Bring the drawn board up to date. Only new marks are drawn (with the pencil animation). */
     drawBoard(board, result) {
       const cleared = shown.some((v, i) => v && !board[i]);

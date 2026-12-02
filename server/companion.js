@@ -63,7 +63,7 @@ export class Companion {
 
     const over = Boolean(T.getResult(this.game.board));
     const situation = over ? 'The game is over.' : `It is the player's turn in the game.`;
-    const reply = await this.#ask(`The player said to you: "${text}"\n${situation}`);
+    const reply = await this.#ask(`The player said to you: "${text}"\n${situation}\nAnswer what the player just said. Only talk about the game if they asked about it.`);
 
     // Backup lines if the AI is unavailable
     if (reply.offline) {
@@ -136,6 +136,7 @@ export class Companion {
       : `The game goes on. Now it is the player's turn.`;
     const reply = await this.#ask(`${whatHappened}\nThen YOU put your O in the ${where}. ${outcome}\nSay something about your move.`);
     reply.move = move;
+    reply.affection = 0; // friendship only changes from what the player SAYS or gives, never from moves
 
     if (reply.offline) {
       const lines = result?.winner === T.WREN ? BACKUP_LINES.wrenWon : result?.winner === 'draw' ? BACKUP_LINES.draw : BACKUP_LINES.move;
@@ -151,6 +152,7 @@ export class Companion {
       ? `${whatHappened} That made three X marks in a row: the player beat you.`
       : `${whatHappened} The board is full: the game is a draw.`;
     const reply = await this.#ask(`${text} React to the result.`);
+    reply.affection = 0; // losing a game never costs the player friendship
     if (reply.offline) {
       reply.say = pick(result.winner === T.PLAYER ? BACKUP_LINES.playerWon : BACKUP_LINES.draw);
       reply.emotion = result.winner === T.PLAYER ? 'pout' : 'neutral';

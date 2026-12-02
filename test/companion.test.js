@@ -84,3 +84,15 @@ test('remembers the player name', async () => {
   assert.equal(res.memory.playerName, 'Ernest');
   assert.match(wren.hello().wren.say, /Ernest/);
 });
+
+test('moves and game results never change friendship, only what the player says', async () => {
+  const grumpy = JSON.stringify({ say: 'hmph', emotion: 'pout', affection: -1, action: 'none' });
+  const wren = setup(Array(12).fill(grumpy));
+  const start = wren.memory.data.friendship;
+  for (const cell of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+    if (wren.game.board[cell] === '' && !(await import('../shared/tictactoe.js')).getResult(wren.game.board)) await wren.playerMove(cell);
+  }
+  assert.equal(wren.memory.data.friendship, start);
+  await wren.chat('you are annoying');
+  assert.equal(wren.memory.data.friendship, start - 1);
+});
