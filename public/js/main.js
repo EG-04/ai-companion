@@ -3,7 +3,7 @@
 // the server does that (using shared/tictactoe.js). This file only
 // checks the player's click early so the X can appear without waiting.
 
-import { isLegalMove, applyMove, PLAYER } from '/shared/tictactoe.js';
+import { isLegalMove, applyMove, getResult, PLAYER } from '/shared/tictactoe.js';
 import { createRenderer2D } from './renderer2d.js';
 import { createPokeCounter, POKE_LINES } from '/shared/wren.js';
 
@@ -14,15 +14,39 @@ let state = null; // last answer from the server
 let providerName = 'the AI on your computer';
 let busy = false;
 
+/**
+ * Ask the server something. It streams its answer back one line at a time:
+ * {"board"} as soon as Wren moves, {"say"} as her line grows word by word,
+ * then {"done"} with the full answer (which is what this returns).
+ */
 async function call(path, body) {
   const res = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Server answered ${res.status}`);
-  return data;
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `Server answered ${res.status}`);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const news = JSON.parse(line);
+      if (news.error) throw new Error(news.error);
+      if (news.done) return news.done;
+      if (news.board) view.drawBoard(news.board, getResult(news.board));
+      if (news.say) view.sayLive(news.say);
+    }
+  }
+  throw new Error('The server stopped before Wren finished talking.');
 }
 
 function statusText(game) {

@@ -28,6 +28,13 @@ export class Companion {
     this.log = log;
     this.game = { board: T.newBoard(), first: T.PLAYER };
     this.busy = false;
+    /**
+     * Optional. While the AI is still writing, this is called with bits of news so the page
+     * can show them early: { board } as soon as Wren has moved, then { say } again and again
+     * as her line grows word by word. The final answer still comes back as usual.
+     * The server sets it for one request at a time (see server/index.js).
+     */
+    this.onProgress = null;
   }
 
   // ---------- things the browser can ask for (see server/index.js) ----------
@@ -134,6 +141,7 @@ export class Companion {
     this.game.board = T.applyMove(board, move, T.WREN, first);
     const where = T.CELL_NAMES[move];
     this.memory.remember('event', `Wren put O in the ${where}`);
+    this.#progress({ board: this.game.board }); // show her O now, before she starts talking
     const result = T.getResult(this.game.board);
     if (result) this.#countResult(result);
 
@@ -196,9 +204,16 @@ export class Companion {
       'Answer with the JSON object only.',
     ].filter((line, i, all) => line !== '' || all[i - 1] !== '').join('\n');
 
+    // Pass her line along word by word while the AI writes it (only if someone is listening).
+    let shown = '';
+    const onText = this.onProgress && ((soFar) => {
+      const say = partialSay(soFar);
+      if (say && say !== shown) this.#progress({ say: (shown = say) });
+    });
+
     let raw = '';
     try {
-      raw = await this.provider.reply({ system: SYSTEM_PROMPT, messages: [{ role: 'user', content: context }], schema: REPLY_SCHEMA });
+      raw = await this.provider.reply({ system: SYSTEM_PROMPT, messages: [{ role: 'user', content: context }], schema: REPLY_SCHEMA, onText });
     } catch (err) {
       this.log(`[ai] ${this.provider.name} failed: ${err.message}`);
       return { ...cleanReply(null), offline: true };
@@ -209,6 +224,14 @@ export class Companion {
       return { ...reply, offline: true };
     }
     return reply;
+  }
+
+  #progress(news) {
+    try {
+      this.onProgress?.(news);
+    } catch (err) {
+      this.log(`[stream] ${err.message}`); // never let showing words early break the real answer
+    }
   }
 
   #respond(reply, extra = {}) {
@@ -247,6 +270,35 @@ export function parseJson(raw) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Read Wren's line out of JSON the AI is still in the middle of writing, e.g.
+ * '{"say": "the corner. mi'  ->  'the corner. mi'.  Returns '' if "say" hasn't started yet.
+ */
+export function partialSay(raw) {
+  const start = /"say"\s*:\s*"/.exec(raw ?? '');
+  if (!start) return '';
+  let out = '';
+  for (let i = start.index + start[0].length; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '"') break; // end of her line
+    if (c !== '\\') { out += c; continue; }
+    const next = raw[i + 1];
+    if (next === undefined) break; // the rest hasn't arrived yet
+    if (next === 'u') {
+      const hex = raw.slice(i + 2, i + 6);
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) break;
+      out += String.fromCharCode(parseInt(hex, 16));
+      i += 5;
+    } else {
+      out += { n: ' ', t: ' ', r: '' }[next] ?? next;
+      i += 1;
+    }
+  }
+  // Same clean-up as tidySay, minus the cutting (the final line is cut properly when it's done).
+  const s = out.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').replace(/^["'\s]+/, '').trimEnd();
+  return /[{}]/.test(s) ? '' : s.slice(0, MAX_SAY);
 }
 
 /** Check every field the AI sent. Anything missing or strange gets a safe default. */
