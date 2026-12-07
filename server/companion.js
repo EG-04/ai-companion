@@ -58,7 +58,9 @@ export class Companion {
 
     const result = T.getResult(this.game.board);
     if (result) return this.#gameOver(result, `The player put an X in the ${where}.`);
-    return this.#wrenTurn(`The player put an X in the ${where}.`);
+    // Don't name the player's square here: the small model mixed it up with her own.
+    // It's still in "Recent conversation" if she needs it.
+    return this.#wrenTurn();
   }
 
   /** The player typed something. */
@@ -72,7 +74,10 @@ export class Companion {
     if (name) this.memory.data.playerName = name;
 
     const over = Boolean(T.getResult(this.game.board));
-    const situation = over ? 'The game is over.' : `It is the player's turn in the game.`;
+    const empty = !this.game.board.some(Boolean);
+    const situation = over ? 'The game is over.'
+      : empty ? 'Nobody has moved yet, so there are no moves to talk about.'
+      : 'A game is still going on.';
     const reply = await this.#ask(`The player said to you: "${text}"\n${situation}\nAnswer what the player just said. Only talk about the game if they asked about it.`);
 
     // Backup lines if the AI is unavailable
@@ -94,6 +99,8 @@ export class Companion {
     // A small model sometimes says "new_game" when nobody asked. Throwing away a game the
     // player is in the middle of is annoying, so mid-game the player must have asked for it.
     const midGame = this.game.board.some(Boolean) && !over;
+    // After a game, "again?" means a rematch even if the AI forgot to ask for one.
+    if (over && ASKS_FOR_NEW_GAME.test(text) && !/\b(no|not|don'?t|stop)\b/i.test(text)) reply.action = 'new_game';
     if (reply.action === 'new_game' && (!midGame || ASKS_FOR_NEW_GAME.test(text))) {
       return this.newGame(reply.say, reply.emotion, reply.affection);
     }
@@ -134,7 +141,7 @@ export class Companion {
 
   // ---------- inside ----------
 
-  async #wrenTurn(whatHappened, openingLine, affection = 0) {
+  async #wrenTurn(whatHappened = '', openingLine, affection = 0) {
     // 1. CODE picks Wren's move (always legal) and plays it.
     const { board, first } = this.game;
     const move = T.backupMove(board, this.skill);
@@ -149,7 +156,7 @@ export class Companion {
     const outcome = result?.winner === T.WREN ? 'That made three O marks in a row: YOU WON this game!'
       : result?.winner === 'draw' ? 'The board is now full: the game is a draw.'
       : `The game goes on. Now it is the player's turn.`;
-    const reply = await this.#ask(`${whatHappened}\nThen YOU put your O in the ${where}. ${outcome}\nSay something about your move.`);
+    const reply = await this.#ask(`${whatHappened ? whatHappened + '\n' : ''}YOU just put your O in the ${where}. ${outcome}\nSay something about YOUR O in the ${where}. Don't name any other square.`);
     reply.move = move;
     reply.affection = affection; // friendship only changes from what the player SAYS or gives, never from moves
 

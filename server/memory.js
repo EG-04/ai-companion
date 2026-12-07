@@ -114,11 +114,13 @@ export class Memory {
  * Spot the player telling Wren their name, e.g. "my name is Sam", "call me Sam", "i'm called Sam".
  * Done in code (not by the AI) so it is reliable. Returns the name or null.
  */
-const NOT_NAMES = /^(not|no|a|an|the|just|so|very|really|later|back|when|whenever|if|what|maybe|anything|anytime|by|that|this|it|sometime|crazy|whatever|again|now|soon|please|tomorrow|tonight)$/i;
+const NOT_NAMES = /^(not|no|a|an|the|just|so|very|really|later|back|when|whenever|if|what|maybe|anything|anytime|by|that|this|it|sometime|crazy|whatever|again|now|soon|please|tomorrow|tonight|fine|good|ok|okay|sorry|sure|here|done|ready|home|going|gonna|bored|tired|happy|sad|hungry|busy|winning|playing)$/i;
 
 export function findName(text) {
   // ’ is the curly apostrophe phones and some keyboards type instead of '
-  const m = /\b(?:my name is|my name['’]s|call me|i am called|i['’]?m called|name['’]s)\s+([a-z][a-z'-]{0,19})/i.exec(text);
+  const m = /\b(?:my name is|my name['’]s|call me|i am called|i['’]?m called|name['’]s)\s+([a-z][a-z'-]{0,19})/i.exec(text)
+    // "i'm Ernest" only counts with a capital letter, so "i'm tired" isn't a name.
+    ?? /\b[Ii](?:['’]?m| am)\s+([A-Z][a-z'-]{1,19})\b/.exec(text);
   if (!m) return null;
   const name = m[1].replace(/['-]+$/, '');
   if (NOT_NAMES.test(name)) return null;
