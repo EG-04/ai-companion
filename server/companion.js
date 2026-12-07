@@ -74,7 +74,10 @@ export class Companion {
     if (name) this.memory.data.playerName = name;
 
     const over = Boolean(T.getResult(this.game.board));
-    const situation = over ? 'The game is over.' : 'A game is still going on.';
+    const empty = !this.game.board.some(Boolean);
+    const situation = over ? 'The game is over.'
+      : empty ? 'Nobody has moved yet, so there are no moves to talk about.'
+      : 'A game is still going on.';
     const reply = await this.#ask(`The player said to you: "${text}"\n${situation}\nAnswer what the player just said. Only talk about the game if they asked about it.`);
 
     // Backup lines if the AI is unavailable
