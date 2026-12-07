@@ -45,7 +45,8 @@ test('code picks Wren\'s move first, and the AI is told exactly where she went',
   assert.equal(res.game.board.filter((c) => c === 'O').length, 1);
   assert.equal(res.wren.say, 'mine!');
   const names = ['top-left corner', 'top middle', 'top-right corner', 'middle left', 'center', 'middle right', 'bottom-left corner', 'bottom middle', 'bottom-right corner'];
-  assert.match(prompts[0], new RegExp(`YOU put your O in the ${names[res.wren.move]}`));
+  assert.match(prompts[0], new RegExp(`YOU just put your O in the ${names[res.wren.move]}`));
+  assert.doesNotMatch(prompts[0], /What just happened: The player put/, 'only her own move, so she does not mix them up');
   assert.match(prompts[0], /Player's X marks: center\./);
   assert.doesNotMatch(prompts[0], /cell \d/, 'no cell numbers in the prompt');
 });
@@ -111,6 +112,20 @@ test('names: no false names, and curly apostrophes work', () => {
   assert.equal(findName('names are hard'), null);
   assert.equal(findName('my name’s Sam'), 'Sam');
   assert.equal(findName("name's Jo-"), 'Jo');
+});
+
+test('names: "i\'m Ernest" works, "i\'m tired" does not', () => {
+  assert.equal(findName("hey wren, i'm Ernest"), 'Ernest');
+  assert.equal(findName('I am Sam'), 'Sam');
+  assert.equal(findName("I'm Tired"), null);
+  assert.equal(findName("i'm ernest"), null, 'lowercase is too easy to mistake for a feeling');
+});
+
+test('after a game, "wanna play again?" starts a new game even if the AI forgets to ask', async () => {
+  const wren = setup([say('yes! rematch.')]);
+  wren.game.board = ['X', 'X', 'X', 'O', 'O', '', '', '', ''];
+  const res = await wren.chat('wanna play again?');
+  assert.equal(res.game.board.filter(Boolean).length <= 1, true, 'fresh board (Wren may have gone first)');
 });
 
 test('a broken memory file is kept as a copy and Wren starts fresh', () => {
